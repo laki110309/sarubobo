@@ -1,5 +1,5 @@
 require('dotenv').config();
-const { Client, GatewayIntentBits, PermissionsBitField } = require('discord.js');
+const { Client, GatewayIntentBits } = require('discord.js');
 
 const client = new Client({
     intents: [
@@ -11,8 +11,8 @@ const client = new Client({
 });
 
 // 設定（環境変数または直接指定）
-const TARGET_CHANNEL_ID = '1484509242357583902'; // 監視するチャンネルID
-const YUNITE_ROLE_ID = '1483109262120058980';   // 「Yunite認証済み」ロールID
+const TARGET_CHANNEL_ID = process.env.TARGET_CHANNEL_ID || '1484509242357583902';
+const YUNITE_ROLE_ID = process.env.YUNITE_ROLE_ID || '1483109262120058980';
 
 client.once('ready', () => {
     console.log(`Logged in as ${client.user.tag}!`);
@@ -22,7 +22,7 @@ client.on('messageCreate', async (message) => {
     // ボット自身のメッセージや指定チャンネル以外は無視
     if (message.author.bot || message.channel.id !== TARGET_CHANNEL_ID) return;
 
-    // メッセージ内のメンション（ロールメンション）を抽出
+    // メッセージ内のロールメンション（チームロール）を抽出
     const mentionedRoles = message.mentions.roles;
     if (mentionedRoles.size === 0) return;
 
@@ -30,11 +30,7 @@ client.on('messageCreate', async (message) => {
     const teamRole = mentionedRoles.first();
 
     try {
-        // メッセージ送信者とメンションされたユーザー全員を取得
-        // メッセージ内のユーザーメンションを取得
-        const mentionedUsers = message.mentions.users;
-        
-        // 送信者も含めたチェック対象のメンバーリストを作成
+        // チェック対象のメンバーリストを作成（送信者 + メンションされたユーザー全員）
         const checkMembers = [];
         
         // 送信者を追加
@@ -42,6 +38,7 @@ client.on('messageCreate', async (message) => {
         checkMembers.push(authorMember);
 
         // メンションされたユーザーを追加（重複を避けるためIDで管理）
+        const mentionedUsers = message.mentions.users;
         for (const [id, user] of mentionedUsers) {
             if (id !== message.author.id) {
                 const member = await message.guild.members.fetch(id);
@@ -56,9 +53,11 @@ client.on('messageCreate', async (message) => {
             // 全員が認証されていない場合
             await message.reply('全員のYunite認証を行ってください。');
         } else {
-            // 全員が認証されている場合、送信者にチームロールを付与
-            await authorMember.roles.add(teamRole);
-            await message.reply('チーム認証完了。チームロールを付与しました。');
+            // 全員が認証されている場合、リストにいる全員にチームロールを付与
+            for (const member of checkMembers) {
+                await member.roles.add(teamRole);
+            }
+            await message.reply('チーム認証完了。チームメンバー全員にロールを付与しました。');
         }
     } catch (error) {
         console.error('Error processing message:', error);
